@@ -17,7 +17,7 @@ import { SelectChangeEvent, Skeleton, IconButton } from '@mui/material';
 import { range } from 'lodash';
 import { isMobile } from 'application/components/App';
 import {
-  EditProfileIcon, SortIcon, UserIcon, WalletIcon,
+  SortIcon,
 } from 'assets/icons';
 import { RoutesEnum } from 'application/typings/routes';
 import { useTranslation } from 'react-i18next';
@@ -29,9 +29,6 @@ import {
 } from 'NFTs/types';
 import { push } from 'connected-react-router';
 import { RouteComponentProps } from 'react-router';
-import { getLoadDataUrl } from 'api/openResty';
-import { getProfile } from 'profiles/selectors/profilesSelectors';
-import appEnvs from 'appEnvs';
 import {
   getIsVerified,
   getIsModerator,
@@ -40,15 +37,11 @@ import {
 import { getWalletAddress } from 'account/selectors/accountSelectors';
 import {
   nftCategoriesForSelect,
-  userTariffLevelMap,
 } from 'NFTs/constants';
-import { getUserTariffLevel } from 'tariffs/selectors/tariffsSelectors';
-import { daos, daosForSelect } from 'application/constants';
+import { daosForSelect } from 'application/constants';
 import { toast } from 'react-toastify';
-import { AlternateEmail } from '@mui/icons-material';
 import styles from './NFTsPage.module.scss';
 import { NFTCard } from '../../NFTCard/NFTCard';
-import { loadProfileTrigger } from '../../../../profiles/slice/profilesSlice';
 
 type OwnProps = RouteComponentProps<{
   walletAddress?: string;
@@ -58,28 +51,21 @@ type OwnProps = RouteComponentProps<{
 const mapDispatchToProps = {
   loadNFTsTrigger,
   routeTo: push,
-  loadProfileTrigger,
 };
 
 const mapStateToProps = (state: RootState, props: OwnProps) => ({
-  daoSlugParam: props?.match?.params?.daoSlug,
-  walletAddressParam: props?.match?.params?.walletAddress,
   walletAddress: getWalletAddress(state),
   NFTs: getNFTs(state),
   NFTsCount: getNFTsCount(state),
   isGetNFTssLoading: checkIfLoading(state, loadNFTsTrigger.type),
-  isProfileLoading: checkIfLoading(state, loadProfileTrigger.type),
-  profile: getProfile(state),
   isRegistered: getIsRegistered(state),
   isModerator: getIsModerator(state),
   isAuthor: getIsVerified(state),
-  userTariffLevel: getUserTariffLevel(state),
 });
 
 const connector = connect(mapStateToProps, mapDispatchToProps);
 type NFTsPageComponentProps = ConnectedProps<typeof connector> & {
   isDraft?: boolean;
-  isMyNftsPage?: boolean;
 };
 
 const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
@@ -87,17 +73,10 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
   NFTsCount,
   isGetNFTssLoading,
   loadNFTsTrigger,
-  walletAddressParam,
-  daoSlugParam,
   walletAddress,
-  profile,
-  loadProfileTrigger,
   isDraft,
   isModerator,
-  isProfileLoading,
   isAuthor,
-  userTariffLevel,
-  isMyNftsPage,
   isRegistered,
   routeTo,
 }) => {
@@ -112,12 +91,10 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
   const [category, setCategory] = useState<FilterCategory>('all');
   const [nameOfDAO, setNameOfDAO] =
     useState<FilterNameOfDAO>('all');
-  const [isShowEmail, setIsShowEmail] = useState<boolean>(false);
+
   const isDraftBool = useMemo(
-    () => (isMyNftsPage && (isAuthor || isModerator)
-      ? NFTStatus === 'draft'
-      : isDraft),
-    [isMyNftsPage, isAuthor, isModerator, NFTStatus, isDraft],
+    () => (NFTStatus === 'draft'),
+    [NFTStatus],
   );
 
   useEffect(() => {
@@ -127,8 +104,7 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
       isReversed,
       status: moderationStatus,
       category,
-      nameOfDAOSlug: daoSlugParam || nameOfDAO,
-      walletAddress: walletAddressParam,
+      nameOfDAOSlug: nameOfDAO,
       isDraft: isDraftBool,
     });
   }, [
@@ -137,19 +113,11 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
     isReversed,
     moderationStatus,
     category,
-    walletAddressParam,
     isDraft,
     loadNFTsTrigger,
     nameOfDAO,
-    daoSlugParam,
     isDraftBool,
   ]);
-
-  useEffect(() => {
-    if (walletAddressParam) {
-      loadProfileTrigger(walletAddressParam);
-    }
-  }, [loadProfileTrigger, walletAddressParam]);
 
   useEffect(() => {
     setPage(0);
@@ -173,120 +141,6 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
 
   const isLoading = isGetNFTssLoading || !NFTs.length;
 
-  const authorName = `${profile?.firstName} ${profile?.lastName}`;
-  const profileImgUrl = `${getLoadDataUrl(appEnvs.OPEN_RESTY_PROFILE_BUCKET)}/${
-    profile?.photoHash
-  }`;
-
-  const renderDao = useCallback(() => {
-    const dao = daos?.find((dao) => dao.slug === daoSlugParam);
-    const daoImgUrl = `${getLoadDataUrl('')}/${
-      dao?.img
-    }`;
-
-    return (
-      <div className={styles.dao}>
-        <img className={styles.daoImg} src={daoImgUrl} alt="" />
-        <div className={styles.daoCol}>
-          <div className={styles.daoTitle}>{dao?.name}</div>
-          <div className={styles.daoDescription}>{dao?.description}</div>
-        </div>
-      </div>
-    );
-  }, [daoSlugParam]);
-
-  const renderProfile = useCallback(() => {
-    const email = isShowEmail ? profile?.email : t('clickToShow');
-    const emailClassName = isShowEmail ? styles.profileColText : styles.profileColText__email;
-    if (isProfileLoading) {
-      return (
-        <Skeleton
-          height={isMobile ? 285.33 : 380}
-          sx={{
-            transform: 'none',
-            transformOrigin: 'unset',
-            borderRadius: '5px',
-            margin: '50px 0 22px 0',
-          }}
-        />
-      );
-    }
-    return (
-      <div className={styles.profile}>
-        <div className={styles.headCol}>
-          <div className={styles.profileImageBlock}>
-            <img className={styles.profileImg} src={profileImgUrl} alt="" />
-            <div className={styles.profileUserTariffLevel}>
-              {t(userTariffLevelMap?.[userTariffLevel?.foundLevel || 0])}
-            </div>
-          </div>
-          {((walletAddress === profile?.walletAddress && isAuthor) ||
-            isModerator) && (
-            <IconButton
-              href={`${RoutesEnum.editProfile}/${walletAddressParam}`}
-              disableRipple
-              className={styles.profileEditButton}
-            >
-              <EditProfileIcon />
-              {t('editProfile')}
-            </IconButton>
-          )}
-        </div>
-        <div>
-          <div className={styles.profileColSet}>
-            <div className={styles.profileCol}>
-              <UserIcon className={styles.profileColIcon} />
-              <div className={styles.profileColText}>{authorName}</div>
-            </div>
-            <div className={styles.profileCol}>
-              <WalletIcon className={styles.profileColIcon} />
-              <div className={styles.profileColText}>
-                {profile?.walletAddress}
-              </div>
-            </div>
-            {profile?.email && (
-              <div className={styles.profileCol}>
-                <AlternateEmail
-                  className={styles.profileColIcon}
-                  sx={{ color: '#86868B' }}
-                />
-                <div
-                  className={emailClassName}
-                  onClick={() => setIsShowEmail(true)}
-                >
-                  {email}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }, [
-    isProfileLoading,
-    profileImgUrl,
-    t,
-    userTariffLevel?.foundLevel,
-    walletAddress,
-    profile?.walletAddress,
-    profile?.email,
-    isAuthor,
-    isModerator,
-    walletAddressParam,
-    authorName,
-    isShowEmail,
-  ]);
-
-  const renderHead = useCallback(() => {
-    if (daoSlugParam) {
-      return renderDao();
-    }
-    if (walletAddressParam) {
-      return renderProfile();
-    }
-    return null;
-  }, [renderProfile, walletAddressParam, renderDao, daoSlugParam]);
-
   const onClickCategory = (category: string) => {
     setCategory(category);
   };
@@ -309,13 +163,9 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
         </div>
       );
     }
-    if (
-      !NFTs.length &&
-      isMyNftsPage &&
-      walletAddress === profile?.walletAddress
-    ) {
+    if (!NFTs.length) {
       return (
-        <div className={styles.noNFTss}>
+        <div className={styles.noNFTs}>
           {t('youDontHaveAnyNFTssYet')}
         </div>
       );
@@ -335,9 +185,6 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
   }, [
     isLoading,
     NFTs,
-    isMyNftsPage,
-    walletAddress,
-    profile?.walletAddress,
     pageSize,
     isDraftBool,
     t,
@@ -354,7 +201,6 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
   return (
     <Layout>
       <div className={styles.content}>
-        {renderHead()}
         <div className={styles.row}>
           <div className={styles.col}>
             {isRegistered && (
@@ -397,7 +243,7 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
                   ]}
                 />
               )}
-              {isMyNftsPage && (isModerator || isAuthor) && (
+              {isModerator && (
                 <Filter
                   label={t('NFTStatus')}
                   value={NFTStatus}
@@ -417,17 +263,15 @@ const NFTsPageComponent: React.FC<NFTsPageComponentProps> = ({
                   ...nftCategoriesForSelect(t),
                 ]}
               />
-              {!daoSlugParam && (
-                <Filter
-                  label={t('DAO')}
-                  value={nameOfDAO}
-                  onChange={(_e, v) => setNameOfDAO(v as FilterNameOfDAO)}
-                  items={[
-                    { label: t('displayAll'), value: 'all' },
-                    ...daosForSelect,
-                  ]}
-                />
-              )}
+              <Filter
+                label={t('DAO')}
+                value={nameOfDAO}
+                onChange={(_e, v) => setNameOfDAO(v as FilterNameOfDAO)}
+                items={[
+                  { label: t('displayAll'), value: 'all' },
+                  ...daosForSelect,
+                ]}
+              />
             </div>
           </div>
         </div>
